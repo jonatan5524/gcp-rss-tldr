@@ -34,6 +34,13 @@ implementation:
   project `rss-tldr-gcp-jonatan`**. State bucket `gs://rss-tldr-gcp-jonatan-tfstate` already
   exists (created manually). Budget alert also created manually (billing account is in ILS).
 
+- **Schedule: `0 5 * * *`, `time_zone = "UTC"`** (07:00/08:00 Israel, morning coffee; AWS job is
+  05:20 UTC). Feed entries are stamped midnight Pacific (07:00/08:00 UTC), so this run reports the
+  previous Pacific day, nearly complete, exactly once with 2-3h margin. Don't move it to
+  07:00 UTC (sits on the entry timestamp) and don't use a local time zone (DST drift).
+- **Image size**: ~155 MB per image; the Artifact Registry free tier is 0.5 GB, so the cleanup
+  policy should keep only the last 2 images.
+
 ## Open items to verify once you have gcloud access
 
 These were flagged during design as not independently confirmed — check before relying on them:
