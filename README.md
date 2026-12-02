@@ -19,8 +19,8 @@ decisions made before any code was written, so a fresh session can start impleme
 | Runtime identity      | IAM role (`ssm:GetParameter`, `kms:Decrypt`) | Dedicated service account (`secretmanager.secretAccessor` on 3 secrets only) |
 | Deploy identity       | GitHub Actions OIDC → IAM role       | GitHub Actions Workload Identity Federation → deploy service account |
 | Image/package build   | `null_resource`/`local-exec` Docker build inside Terraform, zip artifact | GitHub Actions builds & pushes container image, tagged by git SHA; Terraform only references the tag |
-| Terraform state       | S3 bucket                            | GCS bucket                                            |
-| Region                | `il-central-1`                       | `me-west1`                                            |
+| Terraform state       | S3 bucket                            | GCS bucket in `us-central1` (only us-west1/central1/east1 are in the 5 GB free tier) |
+| Region                | `il-central-1`                       | `us-central1`                                         |
 | Retries               | Exception re-raised → EventBridge retries the Lambda invocation | Cloud Run Job `max_retries`                           |
 | Resource sizing        | 256 MB memory, 600s timeout          | 1 vCPU, 256Mi memory, ~600s task timeout (parity)      |
 | Base image             | AWS Lambda Python 3.12 runtime image | `python:3.12-slim`                                    |
@@ -66,15 +66,20 @@ decisions made before any code was written, so a fresh session can start impleme
   from any other GCP work. Note: Cloud Scheduler's "3 free jobs/month" allowance is per *billing
   account*, not per project — check that pool isn't already used elsewhere on the same billing
   account.
-- **`me-west1`**: closest GCP region to AWS's `il-central-1` (both are Tel Aviv-area regions).
+- **`us-central1`**: a Tier 1 region with the best-documented Always Free coverage, and the same
+  region as the state bucket. Latency is irrelevant for a daily batch job, so matching AWS's
+  Tel Aviv region (`il-central-1`) buys nothing.
 
 ### Free tier
 
 Expected to run comfortably within GCP's Always Free tier: one Cloud Run Job execution/day is a
 tiny fraction of the monthly vCPU-second/GiB-second allowance; Cloud Scheduler needs only 1 of
 the 3 free jobs/month (per billing account); Secret Manager access volume (3 secrets, read once
-daily) is trivial. Exact numeric thresholds weren't independently re-verified against the current
-pricing pages during design — confirm before relying on them long-term.
+daily) is trivial. Artifact Registry's free tier is only 0.5 GB, so Terraform sets a cleanup
+policy keeping the last 3 images. A $1 budget alert guards against surprises. Thresholds verified against Google's pricing pages on 2026-12-02: Cloud Run Jobs 240,000
+vCPU-s + 450,000 GiB-s/month (us-central1), Cloud Scheduler 3 jobs per billing account, Secret
+Manager 6 active versions + 10,000 accesses, Artifact Registry 0.5 GB, GCS 5 GB (us-central1,
+us-east1, us-west1 only). Re-check occasionally; Google changes these.
 
 ## Prerequisites (anticipated)
 
@@ -85,7 +90,78 @@ pricing pages during design — confirm before relying on them long-term.
 - GCS bucket for Terraform state (created once, manually — mirrors the AWS version's S3 step)
 - Secret Manager secrets created once, manually (`telegram_bot_token`, `telegram_chat_id`,
   `openrouter_api_key`)
-- Workload Identity Federation pool/provider configured for GitHub Actions
+- Workload Identity Federation pool/provider (created by Terraform, not manually)
+
+## Setup (one-time, manual)
+
+Everything here is done once by hand with your own credentials. Terraform (applied by CI) takes
+over after this. Billing-account permissions are deliberately kept out of Terraform and CI.
+
+```bash
+gcloud auth login
+PROJECT=rss-tldr-gcp-jonatan          # must be globally unique
+BILLING=<your-billing-account-id>     # gcloud billing accounts list
+```
+
+### 1. Project, billing, bootstrap APIs
+
+Terraform needs `serviceusage` and `cloudresourcemanager` before it can enable any other API.
+`billingbudgets` is used only for the budget command below.
+
+```bash
+gcloud projects create $PROJECT --name="gcp-rss-tldr"
+gcloud billing projects link $PROJECT --billing-account=$BILLING
+gcloud services enable serviceusage.googleapis.com cloudresourcemanager.googleapis.com \
+  billingbudgets.googleapis.com --project=$PROJECT
+```
+
+### 2. Terraform state bucket
+
+`us-central1` is one of the three regions covered by the 5 GB GCS free tier.
+
+```bash
+gcloud storage buckets create gs://$PROJECT-tfstate --project=$PROJECT \
+  --location=us-central1 --uniform-bucket-level-access
+gcloud storage buckets update gs://$PROJECT-tfstate --versioning
+```
+
+### 3. Budget alert
+
+A budget must use the billing account's currency (check with
+`gcloud billing accounts describe $BILLING --format="value(currencyCode)"`; ours is ILS, so
+5 ILS is about $1.4). Pass `--billing-project` and the project *number*, otherwise gcloud bills
+the API call to your default project and rejects the filter. The alert only emails; it does not
+cap spending.
+
+```bash
+N=$(gcloud projects describe $PROJECT --format="value(projectNumber)")
+gcloud billing budgets create --billing-account=$BILLING --billing-project=$PROJECT \
+  --display-name="gcp-rss-tldr-guard" --budget-amount=5ILS \
+  --filter-projects=projects/$N \
+  --threshold-rule=percent=0.5 --threshold-rule=percent=1.0
+```
+
+### 4. Secrets
+
+Create the bot with @BotFather, create a channel and add the bot as an admin. For a private
+channel, post once and read the numeric `-100...` chat id from
+`https://api.telegram.org/bot<TOKEN>/getUpdates` (a public channel can use `@channelname`).
+
+Secret values never go in the repo, Terraform files or state. Terraform only grants access by
+name. `read -s` keeps values out of shell history (zsh syntax):
+
+```bash
+for s in telegram_bot_token telegram_chat_id openrouter_api_key; do
+  gcloud secrets create $s --project=$PROJECT \
+    --replication-policy=user-managed --locations=us-central1
+done
+read -s "v?Telegram bot token: "; printf '%s' "$v" | gcloud secrets versions add telegram_bot_token --project=$PROJECT --data-file=-; unset v
+read -s "v?Telegram chat id: ";   printf '%s' "$v" | gcloud secrets versions add telegram_chat_id   --project=$PROJECT --data-file=-; unset v
+read -s "v?OpenRouter API key: "; printf '%s' "$v" | gcloud secrets versions add openrouter_api_key --project=$PROJECT --data-file=-; unset v
+gcloud secrets list --project=$PROJECT
+```
+
+Keep at most 6 active secret versions (free tier); destroy old versions after rotating.
 
 ## License
 
