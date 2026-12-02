@@ -163,6 +163,27 @@ gcloud secrets list --project=$PROJECT
 
 Keep at most 6 active secret versions (free tier); destroy old versions after rotating.
 
+## First deploy (once, local) and CI
+
+CI authenticates through Workload Identity Federation, which Terraform itself creates, so the
+**first apply is run locally with your own credentials, before the deploy workflow ever runs**:
+
+```bash
+gcloud auth application-default login
+terraform init
+terraform plan      # review: ~31 resources, nothing destroyed
+terraform apply     # deploys a placeholder image; the Scheduler job exists but the real image does not yet
+```
+
+After that, merging to `main` triggers `.github/workflows/deploy.yaml`: WIF auth -> build and push
+`app:<git-sha>` -> `terraform plan` -> `terraform apply` with `-var image=<that tag>`. Pull requests
+run `.github/workflows/ci.yaml` instead (tests, `terraform fmt`/`validate`, image build) with no
+cloud credentials. The WIF provider path and deploy service account in `deploy.yaml` are
+identifiers, not secrets; they come from `terraform output`.
+
+The deploy identity is deliberately broad (it manages IAM), so the real security boundary is the
+`main` branch ruleset (PR required, no force push). Don't weaken it.
+
 ## License
 
 MIT
