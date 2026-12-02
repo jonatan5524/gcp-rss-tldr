@@ -30,16 +30,14 @@ implementation:
 - **No datastore anywhere.** The AWS repo's README mentions DynamoDB but none exists in its
   actual code — don't add one here either. Dedup is "filter feed entries from the last 24h,"
   full stop.
-- **Region `me-west1`, new dedicated GCP project**, GCS backend for Terraform state (bucket
-  created manually once, like the AWS repo's S3 step).
+- **Region `us-central1` everywhere (job, scheduler, secrets, state bucket), new dedicated GCP
+  project `rss-tldr-gcp-jonatan`**. State bucket `gs://rss-tldr-gcp-jonatan-tfstate` already
+  exists (created manually). Budget alert also created manually (billing account is in ILS).
 
 ## Open items to verify once you have gcloud access
 
 These were flagged during design as not independently confirmed — check before relying on them:
 
-- Exact Cloud Run Jobs / Secret Manager / Cloud Scheduler Always Free numeric thresholds.
-- Whether `me-west1` is enabled on the billing account in use; fall back to `europe-west3` or
-  `europe-west8` if not.
 - The actual structure of entries in `https://docs.cloud.google.com/feeds/gcp-release-notes.xml`
   (Atom, not RSS 2.0 — `feedparser` handles both, but confirm field names like `summary`,
   `published_parsed` are populated the way `handler.py` expects before porting the parsing logic
