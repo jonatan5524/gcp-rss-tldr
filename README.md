@@ -125,6 +125,17 @@ gcloud storage buckets create gs://$PROJECT-tfstate --project=$PROJECT \
 gcloud storage buckets update gs://$PROJECT-tfstate --versioning
 ```
 
+The CI deploy service account needs to read/write state. Grant it **here, not in Terraform**:
+Terraform managing its own bucket grant fails, because refreshing a bucket IAM binding needs
+`storage.buckets.getIamPolicy`, which `objectAdmin` lacks (and widening it is pointless). Run this
+after the first `terraform apply` creates the account:
+
+```bash
+gcloud storage buckets add-iam-policy-binding gs://$PROJECT-tfstate \
+  --member="serviceAccount:gcp-rss-tldr-deploy@$PROJECT.iam.gserviceaccount.com" \
+  --role=roles/storage.objectAdmin
+```
+
 ### 3. Budget alert
 
 A budget must use the billing account's currency (check with

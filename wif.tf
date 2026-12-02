@@ -62,10 +62,3 @@ resource "google_service_account_iam_member" "deploy_acts_as" {
   role               = "roles/iam.serviceAccountUser"
   member             = "serviceAccount:${google_service_account.deploy.email}"
 }
-
-# Terraform state bucket (created manually in README Setup).
-resource "google_storage_bucket_iam_member" "deploy_state" {
-  bucket = "${var.project_id}-tfstate"
-  role   = "roles/storage.objectAdmin"
-  member = "serviceAccount:${google_service_account.deploy.email}"
-}
