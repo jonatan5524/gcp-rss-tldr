@@ -30,6 +30,7 @@ def run(env=os.environ, now=None, parsed_feed=None, client=None, sender=None) ->
     if not shown:
         logger.info("No GCP release notes in the past 24 hours")
         sender([("☁️ No GCP release notes in the past 24 hours", None)])
+        logger.info("Sent the 'no news' message")
         return 0
 
     client = client or openai.OpenAI(base_url=summarize.OPENROUTER_BASE_URL,
@@ -56,6 +57,8 @@ def run(env=os.environ, now=None, parsed_feed=None, client=None, sender=None) ->
     if overflow:
         messages.append((telegram.build_overflow([p.name for p in overflow], shown[0].link), None))
     sender(messages)
+    logger.info("Sent %d messages (%d products summarized, %d overflow)",
+                len(messages), len(articles), len(overflow))
     return 0
 
 

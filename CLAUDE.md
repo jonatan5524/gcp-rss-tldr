@@ -6,7 +6,9 @@ and rationale. This file is about *how to build it*, not what was decided.
 
 ## Starting point
 
-- Nothing is built yet: no Terraform, no Dockerfile, no handler code, no GitHub Actions workflow.
+- Everything described here is built and deployed (Terraform, Dockerfile, `app/`, workflows).
+  The sections below record the settled decisions and why; the build order further down is
+  historical.
 - The sibling repo `~/git/aws-rss-tldr` is the reference implementation. Port its logic
   (`lambda/handler.py`'s RSS fetch → OpenRouter summarize → Telegram send flow), not its
   AWS-specific plumbing (no `boto3`, no SSM `get_secret()` wrapper — secrets arrive as plain env

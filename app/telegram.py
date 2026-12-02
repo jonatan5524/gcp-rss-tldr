@@ -32,7 +32,8 @@ def build_message(article: dict, link: str):
     detail = [f"🏗️ <b>Service Overview:</b> {f['service_overview']}"]
     if f["before"]:
         detail.append(f"⏳ <b>Before:</b> {f['before']}")
-    detail.append(f"🔄 <b>Now:</b> {f['now']}")
+    if f["now"]:
+        detail.append(f"🔄 <b>Now:</b> {f['now']}")
     if _esc(article.get("deadline"), 20):
         detail.append(f"🗓️ <b>Deadline:</b> {_esc(article.get('deadline'), 20)}")
 
