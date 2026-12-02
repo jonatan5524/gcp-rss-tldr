@@ -25,11 +25,13 @@ block, each with exactly these fields (all strings except "kinds"):
 - "title": a short, specific headline covering the most important change for that product
 - "kinds": array of the distinct note types in the block, from the input tags only
 - "whats_new": 1-2 sentences on what changed, leading with the most important item
-- "service_overview": one sentence on what this product does and who uses it
+- "service_overview": one sentence describing what the product is for and who uses it, in
+  general terms. It must NOT restate or paraphrase the announcement itself
 - "before": what was limited or different before. Use "" if not applicable (fixes,
   security patches, announcements)
-- "now": what is different now or what the reader should do. For Deprecated or Breaking
-  items, state the deadline date and the required action
+- "now": only what the reader can now do or must do, in terms not already stated in
+  "whats_new" (do not repeat it). For Deprecated or Breaking items, state the deadline date and
+  the required action. Use "" if there is nothing to add
 - "deadline": the earliest end-of-support/removal date as YYYY-MM-DD, or "" if none
 
 Audience: cloud engineers, architects and SREs who run these services. Technical and

@@ -6,8 +6,9 @@ and posts to Telegram. GCP sibling of [aws-rss-tldr](https://github.com/jonatan5
 
 ## Status
 
-Design-only. Nothing is built yet. This README and `CLAUDE.md` capture the architecture
-decisions made before any code was written, so a fresh session can start implementing directly.
+Deployed and running. A Cloud Run Job posts the previous Pacific day's release notes to Telegram
+daily at 05:00 UTC (07:00/08:00 Israel time). CI builds and deploys on every merge to `main`.
+Design rationale is below; feed details and the prompt are in `docs/feed-and-prompt.md`.
 
 ## Architecture
 

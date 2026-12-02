@@ -89,3 +89,17 @@ def test_run_dry_run_prints_instead_of_sending(capsys):
              client=FakeSummarizer('[{"ref":"1","service":"S","title":"T","kinds":["Feature"],'
                                    '"whats_new":"w","service_overview":"o","now":"n"}]'))
     assert "GCP Release Notes" in capsys.readouterr().out
+
+
+def test_build_message_omits_empty_now():
+    text, _ = telegram.build_message({"service": "S", "title": "T", "kinds": ["Fixed"], "whats_new": "w",
+                                      "service_overview": "o", "before": "", "now": ""}, "")
+    assert "Now:" not in text and "Service Overview" in text
+
+
+def test_run_logs_delivery_summary(caplog):
+    import logging
+    with caplog.at_level(logging.INFO, logger="app"):
+        run('[{"ref":"1","service":"S","title":"T","kinds":["Feature"],"whats_new":"w",'
+            '"service_overview":"o","now":"n"}]')
+    assert any("Sent 2 messages (1 products summarized, 0 overflow)" in r.message for r in caplog.records)
