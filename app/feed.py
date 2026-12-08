@@ -20,7 +20,8 @@ NOISY_PRODUCT_KEEP = {"Feature", "Deprecated", "Breaking"}
 PRIORITY_KINDS = {"Breaking", "Deprecated"}
 
 MAX_PRODUCT_CHARS = 6000
-MAX_PRODUCTS = 15
+MAX_PRODUCTS = 30          # same order of magnitude as aws-rss-tldr's daily volume
+MAX_INPUT_CHARS = 40000    # total note text sent to the model in one call
 
 _PRODUCT_SPLIT = re.compile(r'(?=<h2 class="release-note-product-title">)')
 _PRODUCT_TITLE = re.compile(r"<h2[^>]*>(.*?)</h2>", re.S)
@@ -44,6 +45,10 @@ class Product:
     @property
     def kinds(self):
         return list(dict.fromkeys(n.kind for n in self.notes))
+
+    @property
+    def size(self):
+        return sum(len(n.text) for n in self.notes)
 
     @property
     def is_priority(self):
@@ -121,11 +126,21 @@ def _cap(notes, limit: int = MAX_PRODUCT_CHARS):
 def select_products(entries, now: datetime):
     """Products from the last 24h, priority (Breaking/Deprecated) first, then by name.
 
-    Returns (shown, overflow): at most MAX_PRODUCTS are summarized; the rest are only
-    named so the channel is not flooded on a 30-item day.
+    Returns (shown, overflow). Products are summarized until either MAX_PRODUCTS or the
+    MAX_INPUT_CHARS budget is reached; a product that does not fit the remaining budget is
+    skipped (a smaller one after it may still fit). The first product is always shown.
+    Overflow products are only named, so a huge day cannot blow up the single LLM call.
     """
     products = []
     for e in recent_entries(entries, now):
         products.extend(parse_entry(e))
     products.sort(key=lambda p: (not p.is_priority, p.name.casefold()))
-    return products[:MAX_PRODUCTS], products[MAX_PRODUCTS:]
+    shown, overflow, used = [], [], 0
+    for p in products:
+        fits = used + p.size <= MAX_INPUT_CHARS
+        if len(shown) < MAX_PRODUCTS and (fits or not shown):
+            shown.append(p)
+            used += p.size
+        else:
+            overflow.append(p)
+    return shown, overflow
