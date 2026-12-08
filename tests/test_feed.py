@@ -81,3 +81,31 @@ def test_overflow_when_more_products_than_cap(monkeypatch):
     shown, overflow = feed.select_products(ENTRIES, utc(2026, 12, 1, 5, 0))
     assert len(shown) == 4 and len(overflow) == 5
     assert shown[0].name == "Agent Platform Workbench"  # the Deprecated one survives the cap
+
+
+def _fake_day(monkeypatch, sizes):
+    products = [feed.Product(f"P{i:02d}", [feed.Note("Feature", "x" * n)], "", "")
+                for i, n in enumerate(sizes)]
+    monkeypatch.setattr(feed, "recent_entries", lambda entries, now: [None])
+    monkeypatch.setattr(feed, "parse_entry", lambda e: list(products))
+
+
+def test_char_budget_skips_big_product_but_keeps_smaller_ones(monkeypatch):
+    _fake_day(monkeypatch, [100, 5000, 100, 100])
+    monkeypatch.setattr(feed, "MAX_INPUT_CHARS", 1000)
+    shown, overflow = feed.select_products([], utc(2026, 12, 1))
+    assert [p.name for p in shown] == ["P00", "P02", "P03"]
+    assert [p.name for p in overflow] == ["P01"]
+
+
+def test_char_budget_always_shows_first_product(monkeypatch):
+    _fake_day(monkeypatch, [5000, 100])
+    monkeypatch.setattr(feed, "MAX_INPUT_CHARS", 1000)
+    shown, overflow = feed.select_products([], utc(2026, 12, 1))
+    assert [p.name for p in shown] == ["P00"]
+    assert [p.name for p in overflow] == ["P01"]
+
+
+def test_default_limits_fit_a_normal_day():
+    shown, overflow = feed.select_products(ENTRIES, utc(2026, 12, 1, 5, 0))
+    assert len(shown) == 9 and overflow == []

@@ -53,8 +53,10 @@ Security items are COS CVE patch lists).
 8. The code, not the model, attaches the link (the day's `entry.link`), so the model never has to
    copy URLs. Blocks are numbered; the model echoes `ref`.
 9. Order messages: products with Breaking/Deprecated first, then the rest alphabetically. Cap
-   at 15 messages per day with a final "+N more products: <link>" message, so a 32-item day
-   cannot flood the channel or burn the free model's rate limit.
+   at 30 products and ~40,000 chars of note text per day (one LLM call); anything past that
+   goes into a final "+N more products: <link>" message. Normal days send everything; only a
+   very heavy day (long bug tables) overflows. A product too big for the remaining budget is
+   skipped so smaller ones after it can still fit; the first product is always summarized.
 
 ## Prompt
 
